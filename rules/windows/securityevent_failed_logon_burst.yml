@@ -1,0 +1,57 @@
+id: b5f3d21c-8047-4e69-a3b2-1c96e08d45f7
+name: Failed logon burst against a single account
+description: |
+  Repeated failed logons for one account inside fifteen minutes. This is password guessing against
+  a known user, as distinct from spraying, which is wide rather than deep and stays below this
+  threshold by design.
+severity: Medium
+requiredDataConnectors:
+  - connectorId: SecurityEvents
+    dataTypes:
+      - SecurityEvent
+queryFrequency: 15m
+queryPeriod: 15m
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - CredentialAccess
+relevantTechniques:
+  - T1110.001
+query: |
+  let FailureThreshold = 10;
+  SecurityEvent
+  | where EventID == 4625
+  | where AccountType == "User"
+  | summarize
+      FailureCount = count(),
+      DistinctSources = dcount(IpAddress),
+      SourceAddresses = make_set(IpAddress, 10),
+      LogonTypes = make_set(LogonTypeName, 5),
+      FailureReasons = make_set(SubStatus, 5),
+      StartTime = min(TimeGenerated),
+      EndTime = max(TimeGenerated)
+      by TargetAccount, Computer
+  | where FailureCount >= FailureThreshold
+  | extend AccountCustomEntity = TargetAccount, HostCustomEntity = Computer
+  | order by FailureCount desc
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: AccountCustomEntity
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Check whether the failures share a single source address and logon type. One source with logon
+  type 3 and a stale credential is the usual benign explanation.
+  Read FailureReasons. SubStatus 0xC0000064 means the account does not exist, which points at
+  enumeration rather than a stale password.
+  Check for a subsequent successful logon for the same account and source, which converts this
+  into a compromise investigation.
+falsePositives: |
+  A cached credential on a phone or a mapped drive after a password change. Service accounts with
+  a password stored in a scheduled task are the most common cause.

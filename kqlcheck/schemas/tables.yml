@@ -1,0 +1,129 @@
+# Column definitions for the Microsoft Sentinel and Defender XDR tables used by these rules.
+#
+# Transcribed from the Microsoft table reference. This is deliberately a subset: only the columns
+# the rules actually reference are listed, plus the identity columns needed for entity mapping.
+# A rule referencing a column that is absent here fails validation, which is the point - a typo in
+# a column name is the most common way a Sentinel rule silently returns nothing.
+#
+# Source: https://learn.microsoft.com/azure/azure-monitor/reference/tables/
+
+SecurityEvent:
+  description: Windows Security event log forwarded by the Azure Monitor Agent.
+  columns:
+    TimeGenerated: datetime
+    Computer: string
+    EventID: int
+    Account: string
+    AccountType: string
+    TargetAccount: string
+    TargetUserName: string
+    TargetDomainName: string
+    SubjectUserName: string
+    SubjectDomainName: string
+    LogonType: int
+    LogonTypeName: string
+    IpAddress: string
+    WorkstationName: string
+    Process: string
+    ProcessName: string
+    NewProcessName: string
+    ParentProcessName: string
+    CommandLine: string
+    ServiceName: string
+    ServiceFileName: string
+    Activity: string
+    Channel: string
+    SubStatus: string
+
+SigninLogs:
+  description: Microsoft Entra ID interactive sign-in logs.
+  columns:
+    TimeGenerated: datetime
+    UserPrincipalName: string
+    UserDisplayName: string
+    UserId: string
+    AppDisplayName: string
+    IPAddress: string
+    Location: string
+    ResultType: string
+    ResultDescription: string
+    ClientAppUsed: string
+    ConditionalAccessStatus: string
+    RiskLevelDuringSignIn: string
+    RiskState: string
+    AuthenticationRequirement: string
+    DeviceDetail: dynamic
+    LocationDetails: dynamic
+    Status: dynamic
+    CorrelationId: string
+
+AADNonInteractiveUserSignInLogs:
+  description: Entra ID non-interactive sign-ins, including legacy protocol authentication.
+  columns:
+    TimeGenerated: datetime
+    UserPrincipalName: string
+    UserId: string
+    AppDisplayName: string
+    IPAddress: string
+    ResultType: string
+    ClientAppUsed: string
+    Location: string
+
+AuditLogs:
+  description: Entra ID directory audit events.
+  columns:
+    TimeGenerated: datetime
+    OperationName: string
+    Category: string
+    Result: string
+    InitiatedBy: dynamic
+    TargetResources: dynamic
+    ActivityDisplayName: string
+    CorrelationId: string
+
+DeviceProcessEvents:
+  description: Defender for Endpoint process creation, via advanced hunting.
+  columns:
+    Timestamp: datetime
+    DeviceId: string
+    DeviceName: string
+    AccountName: string
+    AccountDomain: string
+    FileName: string
+    FolderPath: string
+    ProcessCommandLine: string
+    ProcessId: int
+    InitiatingProcessFileName: string
+    InitiatingProcessCommandLine: string
+    InitiatingProcessFolderPath: string
+    InitiatingProcessAccountName: string
+    InitiatingProcessParentFileName: string
+    SHA256: string
+
+DeviceNetworkEvents:
+  description: Defender for Endpoint network connections.
+  columns:
+    Timestamp: datetime
+    DeviceId: string
+    DeviceName: string
+    ActionType: string
+    RemoteIP: string
+    RemotePort: int
+    RemoteUrl: string
+    LocalIP: string
+    InitiatingProcessFileName: string
+    InitiatingProcessCommandLine: string
+    InitiatingProcessAccountName: string
+
+OfficeActivity:
+  description: Microsoft 365 unified audit log, including Exchange mailbox operations.
+  columns:
+    TimeGenerated: datetime
+    Operation: string
+    OfficeWorkload: string
+    RecordType: string
+    UserId: string
+    ClientIP: string
+    ResultStatus: string
+    Parameters: dynamic
+    OfficeObjectId: string

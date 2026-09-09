@@ -1,0 +1,58 @@
+id: d81a4f65-3092-4c7b-b5e8-27f04c19a3d6
+name: Mailbox forwarding rule created to an external address
+description: |
+  An inbox rule that forwards or redirects mail to an address outside the tenant. This is the
+  standard next step after a mailbox takeover: it exfiltrates correspondence continuously and
+  survives a password reset, because the rule itself is not a credential.
+severity: High
+requiredDataConnectors:
+  - connectorId: Office365
+    dataTypes:
+      - OfficeActivity
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Collection
+  - Exfiltration
+relevantTechniques:
+  - T1114.003
+query: |
+  let InternalDomains = dynamic(["contoso.com", "contoso.onmicrosoft.com"]);
+  OfficeActivity
+  | where OfficeWorkload == "Exchange"
+  | where Operation in ("New-InboxRule", "Set-InboxRule", "Set-Mailbox")
+  | where ResultStatus =~ "True" or ResultStatus =~ "Succeeded"
+  | mv-expand RuleParameter = todynamic(Parameters)
+  | extend
+      ParameterName = tostring(RuleParameter.Name),
+      ParameterValue = tostring(RuleParameter.Value)
+  | where ParameterName in ("ForwardTo", "ForwardAsAttachmentTo", "RedirectTo",
+                            "ForwardingSmtpAddress", "DeliverToMailboxAndForward")
+  | where isnotempty(ParameterValue) and ParameterValue !~ "False"
+  | extend ForwardingTarget = tolower(ParameterValue)
+  | where not(ForwardingTarget has_any (InternalDomains))
+  | project TimeGenerated, Operation, UserId, ClientIP, ParameterName, ForwardingTarget, ResultStatus
+  | extend AccountCustomEntity = UserId, IPCustomEntity = ClientIP
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: AccountCustomEntity
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Confirm with the mailbox owner that they created the rule. Attackers frequently name rules with
+  a single character or a period so they are easy to overlook in Outlook.
+  Check SigninLogs for that account in the preceding day for an unfamiliar address or a legacy
+  authentication protocol.
+  Remove the rule and revoke refresh tokens; a password reset alone leaves existing sessions valid.
+  Replace the InternalDomains list with the tenant's own accepted domains before deploying.
+falsePositives: |
+  Users forwarding to a personal address, which is a policy violation rather than an intrusion but
+  should still be reviewed.

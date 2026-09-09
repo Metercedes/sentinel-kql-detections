@@ -1,0 +1,60 @@
+id: 9b26c8f0-5d41-4a93-8e07-6f13d942ab58
+name: Office application started a script interpreter
+description: |
+  A Microsoft Office process created a command shell or script host. In most estates Office has no
+  legitimate reason to do this, and the parent-child pair is the first observable step of a
+  macro-enabled document being opened.
+severity: High
+requiredDataConnectors:
+  - connectorId: MicrosoftThreatProtection
+    dataTypes:
+      - DeviceProcessEvents
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - InitialAccess
+  - Execution
+relevantTechniques:
+  - T1566.001
+  - T1204.002
+query: |
+  let OfficeParents = dynamic(["winword.exe", "excel.exe", "powerpnt.exe", "outlook.exe",
+                               "msaccess.exe", "onenote.exe", "mspub.exe"]);
+  let Interpreters = dynamic(["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe",
+                              "cscript.exe", "mshta.exe", "regsvr32.exe", "rundll32.exe",
+                              "certutil.exe", "bitsadmin.exe", "curl.exe"]);
+  DeviceProcessEvents
+  | where InitiatingProcessFileName has_any (OfficeParents)
+  | where FileName has_any (Interpreters)
+  | project
+      Timestamp,
+      DeviceName,
+      AccountName,
+      InitiatingProcessFileName,
+      InitiatingProcessCommandLine,
+      FileName,
+      ProcessCommandLine,
+      FolderPath,
+      SHA256
+  | extend AccountCustomEntity = AccountName, HostCustomEntity = DeviceName
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: AccountCustomEntity
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Recover the originating document from InitiatingProcessCommandLine, then check the mail gateway
+  for other recipients of the same attachment.
+  Inspect the child command line for a download or a persistence step.
+  A confirmed macro execution is a host containment decision, not a single-alert triage.
+falsePositives: |
+  Line-of-business Office add-ins and templates that shell out. These are rare and worth
+  enumerating once rather than suppressing the rule.

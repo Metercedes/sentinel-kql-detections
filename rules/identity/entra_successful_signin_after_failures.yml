@@ -1,0 +1,77 @@
+id: 8a3d6f21-4c58-4b07-a9e6-1d70c25b8f43
+name: Successful sign-in following a burst of failures
+description: |
+  An account that failed to authenticate repeatedly and then succeeded, from the same address,
+  inside one hour. Brute forcing that works looks exactly like this, and the successful event on
+  its own carries no signal at all, which is why the failures have to be joined to it.
+severity: High
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - SigninLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - CredentialAccess
+relevantTechniques:
+  - T1110.001
+query: |
+  let FailureThreshold = 8;
+  let Failures =
+      SigninLogs
+      | where ResultType != "0"
+      | summarize
+          FailureCount = count(),
+          FirstFailure = min(TimeGenerated),
+          LastFailure = max(TimeGenerated)
+          by UserPrincipalName, IPAddress
+      | where FailureCount >= FailureThreshold;
+  let Successes =
+      SigninLogs
+      | where ResultType == "0"
+      | project
+          SuccessTime = TimeGenerated,
+          UserPrincipalName,
+          IPAddress,
+          AppDisplayName,
+          ConditionalAccessStatus,
+          AuthenticationRequirement,
+          Location;
+  Failures
+  | join kind=inner Successes on UserPrincipalName, IPAddress
+  | where SuccessTime > LastFailure
+  | project
+      SuccessTime,
+      UserPrincipalName,
+      IPAddress,
+      Location,
+      AppDisplayName,
+      FailureCount,
+      FirstFailure,
+      LastFailure,
+      ConditionalAccessStatus,
+      AuthenticationRequirement
+  | extend AccountCustomEntity = UserPrincipalName, IPCustomEntity = IPAddress
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: AccountCustomEntity
+  - entityType: IP
+    fieldMappings:
+      - identifier: Address
+        columnName: IPCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Read AuthenticationRequirement first. A success at singleFactorAuthentication after a failure
+  burst is materially worse than one that satisfied multi-factor authentication.
+  Check ConditionalAccessStatus for notApplied, which means no policy covered this sign-in and is
+  usually a gap worth fixing regardless of the outcome here.
+  Review what the account did after the successful sign-in, particularly mailbox rule creation and
+  any role assignment.
+falsePositives: |
+  A user who mistyped a password several times and then corrected it. The failure threshold is set
+  high enough that this should be uncommon, but it does happen after a password change.

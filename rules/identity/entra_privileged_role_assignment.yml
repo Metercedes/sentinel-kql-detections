@@ -1,0 +1,58 @@
+id: 6d90f382-1b45-4e6a-8c37-2f81b04e75c9
+name: Privileged directory role assigned
+description: |
+  A member was added to a highly privileged Entra ID role. Role assignment is a normal
+  administrative action and a standard persistence step after an account takeover, so the rule
+  reports every occurrence for review rather than trying to guess intent.
+severity: Medium
+requiredDataConnectors:
+  - connectorId: AzureActiveDirectory
+    dataTypes:
+      - AuditLogs
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Persistence
+  - PrivilegeEscalation
+relevantTechniques:
+  - T1098.003
+query: |
+  let PrivilegedRoles = dynamic([
+      "Global Administrator", "Privileged Role Administrator", "Security Administrator",
+      "Exchange Administrator", "SharePoint Administrator", "User Administrator",
+      "Application Administrator", "Cloud Application Administrator",
+      "Privileged Authentication Administrator", "Conditional Access Administrator"
+  ]);
+  AuditLogs
+  | where OperationName in ("Add member to role", "Add eligible member to role",
+                            "Add member to role in PIM completed (permanent)")
+  | where Result == "success"
+  | extend
+      Actor = tostring(InitiatedBy.user.userPrincipalName),
+      ActorApp = tostring(InitiatedBy.app.displayName),
+      ActorIp = tostring(InitiatedBy.user.ipAddress),
+      TargetUser = tostring(TargetResources[0].userPrincipalName),
+      RoleName = tostring(TargetResources[0].modifiedProperties[1].newValue)
+  | extend RoleName = trim('"', RoleName)
+  | where RoleName in (PrivilegedRoles)
+  | project TimeGenerated, OperationName, RoleName, TargetUser, Actor, ActorApp, ActorIp, Result
+  | extend AccountCustomEntity = TargetUser
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: AccountCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Confirm the assignment against a change record. An unplanned Global Administrator grant is an
+  incident until proven otherwise.
+  Check what the actor account did in the preceding hour, especially whether it signed in from an
+  unfamiliar address.
+  Where Privileged Identity Management is in use, an eligible assignment is less severe than a
+  permanent one, but both belong in the review.
+falsePositives: |
+  Planned administrative changes and onboarding. The volume should be low enough that reviewing
+  each one is practical.

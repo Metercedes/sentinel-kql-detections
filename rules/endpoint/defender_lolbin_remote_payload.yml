@@ -1,0 +1,59 @@
+id: 7c14e6b3-2f89-4d05-b6a1-4e930c78f215
+name: Signed binary proxy execution of remote content
+description: |
+  rundll32, regsvr32 or mshta loading content from a URL, a UNC path or a user-writable directory.
+  All three are Microsoft-signed and permitted by most application control policies, which is
+  precisely why they are used to execute attacker code without dropping an unsigned binary.
+severity: High
+requiredDataConnectors:
+  - connectorId: MicrosoftThreatProtection
+    dataTypes:
+      - DeviceProcessEvents
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - DefenseEvasion
+relevantTechniques:
+  - T1218.010
+  - T1218.011
+  - T1218.005
+query: |
+  let ProxyBinaries = dynamic(["rundll32.exe", "regsvr32.exe", "mshta.exe"]);
+  let RemoteIndicators = dynamic(["http://", "https://", "\\", "scrobj.dll",
+                                  "javascript:", "vbscript:"]);
+  let WritablePaths = dynamic(["\appdata\local\temp\", "\users\public\",
+                               "\downloads\", "\programdata\"]);
+  DeviceProcessEvents
+  | where FileName has_any (ProxyBinaries)
+  | where ProcessCommandLine has_any (RemoteIndicators)
+      or ProcessCommandLine has_any (WritablePaths)
+  | project
+      Timestamp,
+      DeviceName,
+      AccountName,
+      FileName,
+      ProcessCommandLine,
+      InitiatingProcessFileName,
+      InitiatingProcessCommandLine,
+      FolderPath
+  | extend AccountCustomEntity = AccountName, HostCustomEntity = DeviceName
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: AccountCustomEntity
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Extract the URL or path being loaded and retrieve the content in a sandbox rather than on the host.
+  Check the initiating process; a browser or Office parent changes the assessment materially.
+  Correlate with DeviceNetworkEvents for the same device around the timestamp.
+falsePositives: |
+  Enterprise software that registers COM components from ProgramData during installation. Scope by
+  InitiatingProcessFileName where that occurs.

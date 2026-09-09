@@ -1,0 +1,29 @@
+// Hunt: accounts authenticating with a logon type they do not normally use.
+//
+// A service account that suddenly logs on interactively, or a workstation user appearing with
+// network logons across many servers, is worth a look even when nothing else fires. The query
+// compares a day against the preceding fortnight per account.
+//
+// Tune: Baseline needs to be long enough to cover a monthly batch job, or the first run of one
+// will look like an anomaly every month. Start at 14d and lengthen it if that noise appears.
+let Baseline = 14d;
+let Window = 1d;
+let Known =
+    SecurityEvent
+    | where TimeGenerated between (ago(Baseline) .. ago(Window))
+    | where EventID == 4624
+    | summarize KnownTypes = make_set(LogonTypeName, 20) by TargetAccount;
+SecurityEvent
+| where TimeGenerated > ago(Window)
+| where EventID == 4624
+| summarize
+    Logons = count(),
+    Computers = make_set(Computer, 20),
+    DistinctComputers = dcount(Computer),
+    Sources = make_set(IpAddress, 10),
+    FirstSeen = min(TimeGenerated)
+    by TargetAccount, LogonTypeName
+| join kind=leftouter Known on TargetAccount
+| where isempty(KnownTypes) or not(set_has_element(KnownTypes, LogonTypeName))
+| project FirstSeen, TargetAccount, LogonTypeName, Logons, DistinctComputers, Computers, Sources
+| order by DistinctComputers desc

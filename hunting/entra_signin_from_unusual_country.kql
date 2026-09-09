@@ -1,0 +1,27 @@
+// Hunt: sign-ins from a country an account has not used in the previous 14 days.
+//
+// Not an analytics rule, because the false-positive rate on travel makes it unsuitable for
+// automatic alerting. It is a good hunt because the result set is small enough to read and the
+// exceptions are usually explainable in one message to the user.
+//
+// Tune: raise LookbackDays in an organisation with seasonal travel.
+let LookbackDays = 14d;
+let Recent = 1d;
+let Historic =
+    SigninLogs
+    | where TimeGenerated between (ago(LookbackDays) .. ago(Recent))
+    | where ResultType == "0"
+    | summarize KnownLocations = make_set(Location, 50) by UserPrincipalName;
+SigninLogs
+| where TimeGenerated > ago(Recent)
+| where ResultType == "0"
+| summarize
+    SignIns = count(),
+    Addresses = make_set(IPAddress, 10),
+    Applications = make_set(AppDisplayName, 10),
+    FirstSeen = min(TimeGenerated)
+    by UserPrincipalName, Location
+| join kind=leftouter Historic on UserPrincipalName
+| where isempty(KnownLocations) or not(set_has_element(KnownLocations, Location))
+| project FirstSeen, UserPrincipalName, Location, SignIns, Addresses, Applications, KnownLocations
+| order by FirstSeen desc

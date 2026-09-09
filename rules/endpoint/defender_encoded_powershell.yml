@@ -1,0 +1,58 @@
+id: 41e7a35c-98d2-4b60-a1f8-3c05e7b942a6
+name: Encoded PowerShell command executed
+description: |
+  PowerShell started with an encoded command payload. The encoding exists to keep the real command
+  out of the command line that logging and analysts see, and it is the most common shape of a
+  first-stage loader delivered by a phishing document.
+severity: High
+requiredDataConnectors:
+  - connectorId: MicrosoftThreatProtection
+    dataTypes:
+      - DeviceProcessEvents
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Execution
+  - DefenseEvasion
+relevantTechniques:
+  - T1059.001
+  - T1027
+query: |
+  DeviceProcessEvents
+  | where FileName in~ ("powershell.exe", "pwsh.exe")
+  | where ProcessCommandLine matches regex @"(?i)\s-(e|ec|enc|encod|encodedcommand)\s+[A-Za-z0-9+/=]{16,}"
+  | extend EncodedPayload = extract(@"(?i)\s-(?:e|ec|enc|encod|encodedcommand)\s+([A-Za-z0-9+/=]+)", 1, ProcessCommandLine)
+  | extend DecodedCommand = replace_string(base64_decode_tostring(EncodedPayload), " ", "")
+  | project
+      Timestamp,
+      DeviceName,
+      AccountName,
+      FileName,
+      ProcessCommandLine,
+      DecodedCommand,
+      InitiatingProcessFileName,
+      InitiatingProcessCommandLine,
+      FolderPath
+  | extend AccountCustomEntity = AccountName, HostCustomEntity = DeviceName
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: Name
+        columnName: AccountCustomEntity
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Read DecodedCommand. The rule decodes the payload so triage does not require leaving the portal.
+  PowerShell encodes as UTF-16LE, so the interleaved null bytes are stripped for readability.
+  Check InitiatingProcessFileName. An Office application or a browser as the parent escalates this
+  immediately.
+  If the decoded command downloads from a URL, pivot on that host across DeviceNetworkEvents.
+falsePositives: |
+  Configuration management and software deployment tooling wraps PowerShell payloads this way.
+  Exempt by InitiatingProcessFileName rather than by the technique.

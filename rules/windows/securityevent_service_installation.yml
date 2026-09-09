@@ -1,0 +1,49 @@
+id: 3e58a094-7c26-4b1f-9d83-05a61ef7c248
+name: Service installed matching remote execution tooling
+description: |
+  A Windows service was installed whose name or image path matches PsExec and its reimplementations.
+  These tools work by writing a service binary to an administrative share and registering it, so
+  the service installation event is the durable artefact left behind on the target.
+severity: High
+requiredDataConnectors:
+  - connectorId: SecurityEvents
+    dataTypes:
+      - SecurityEvent
+queryFrequency: 1h
+queryPeriod: 1h
+triggerOperator: gt
+triggerThreshold: 0
+tactics:
+  - Execution
+  - LateralMovement
+relevantTechniques:
+  - T1569.002
+  - T1021.002
+query: |
+  let RemoteExecTooling = dynamic(["psexesvc", "paexec", "remcomsvc", "csexec", "psexec"]);
+  SecurityEvent
+  | where EventID == 7045
+  | where tolower(ServiceName) has_any (RemoteExecTooling)
+      or tolower(ServiceFileName) has_any (RemoteExecTooling)
+  | project TimeGenerated, Computer, Account, ServiceName, ServiceFileName, Activity
+  | extend AccountCustomEntity = Account, HostCustomEntity = Computer
+entityMappings:
+  - entityType: Account
+    fieldMappings:
+      - identifier: FullName
+        columnName: AccountCustomEntity
+  - entityType: Host
+    fieldMappings:
+      - identifier: HostName
+        columnName: HostCustomEntity
+version: 1.0.0
+kind: Scheduled
+investigation: |
+  Identify the account and the source host it authenticated from, using SecurityEvent 4624 with
+  LogonType 3 in the same window.
+  Check whether the same service name appears on other computers, which indicates lateral movement
+  rather than a one-off administrative action.
+  Preserve the service binary quickly; PsExec deletes it when the session ends.
+falsePositives: |
+  Administrators using PsExec as a sanctioned remote administration tool. Where that is the case,
+  scope by source subnet rather than disabling the rule.

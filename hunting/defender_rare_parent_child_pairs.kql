@@ -1,0 +1,22 @@
+// Hunt: process parent-child pairs that are rare across the estate.
+//
+// Rather than enumerating known-bad pairs, this ranks every pair by how few distinct devices have
+// ever produced it. Targeted tooling shows up on one or two machines; ordinary software shows up
+// everywhere. The output is a starting point for review, not a verdict.
+//
+// Tune: DeviceThreshold scales with estate size. On a 5000-device estate, 3 is a reasonable floor.
+let Lookback = 14d;
+let DeviceThreshold = 3;
+DeviceProcessEvents
+| where Timestamp > ago(Lookback)
+| where isnotempty(InitiatingProcessFileName) and isnotempty(FileName)
+| extend Pair = strcat(tolower(InitiatingProcessFileName), " -> ", tolower(FileName))
+| summarize
+    Devices = dcount(DeviceId),
+    Executions = count(),
+    ExampleCommandLine = take_any(ProcessCommandLine),
+    ExampleDevice = take_any(DeviceName),
+    Accounts = make_set(AccountName, 5)
+    by Pair
+| where Devices <= DeviceThreshold
+| order by Devices asc, Executions asc
