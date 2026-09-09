@@ -12,10 +12,20 @@ than the `queryFrequency`, which leaves the events between runs unevaluated.
 
 ```
 $ kqlcheck validate
+10/10 rules valid
+```
+
+What it looks like when a rule is wrong. Misspelling `UserPrincipalName` in the password spray
+rule produces:
+
+```
+$ kqlcheck validate
 FAIL rules/identity/entra_password_spray.yml
      unknown-column: summarize: column 'UserPrincipleName' is not produced by anything before it
 9/10 rules valid
 ```
+
+Sentinel would have accepted that rule and returned nothing, indefinitely, without an error.
 
 ## Running it
 
@@ -26,7 +36,7 @@ pip install -e ".[dev]"
 kqlcheck validate      # every rule, every column reference
 kqlcheck coverage      # ATT&CK coverage table
 kqlcheck tables        # table schemas the analyser knows
-pytest                 # 65 tests
+pytest                 # 68 tests
 ```
 
 ## Detections
@@ -74,11 +84,15 @@ validator is tested against the mistakes rather than only against correct input.
 
 ## Table schemas
 
-`kqlcheck/schemas/tables.yml` holds the columns for the eight tables these rules use, transcribed
-from the Microsoft table reference. It is a subset: only the columns referenced by the rules, plus
-the identity columns needed for entity mapping. Adding a rule that reads a new column means adding
-it to the schema, which is the intended friction. It forces a check against the documentation
-rather than a guess.
+`kqlcheck/schemas/tables.yml` holds column definitions for seven tables, transcribed from the
+Microsoft table reference. Five are read by the rules and hunting queries; `DeviceNetworkEvents`
+and `AADNonInteractiveUserSignInLogs` are defined because the investigation steps direct an
+analyst to pivot into them and `docs/deploying.md` lists their connectors.
+
+It is a subset in the other direction too: only the columns the queries reference, plus the
+identity columns needed for entity mapping. Adding a rule that reads a new column means adding it
+to the schema, which is the intended friction. It forces a check against the documentation rather
+than a guess.
 
 ## Limitations
 

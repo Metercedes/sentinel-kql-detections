@@ -111,3 +111,45 @@ class TestValidatorCatchesMistakes:
     def test_misspelled_column_in_the_query(self):
         broken = mutate(self.base, query="SigninLogs | where ResultTyp == '50126'")
         assert "unknown-column" in kinds(broken)
+
+
+class TestSchemaCoverage:
+    """The README describes the schema file, so the description has to stay true."""
+
+    SCHEMAS = SCHEMAS
+
+    def test_every_table_a_rule_reads_has_a_schema(self):
+        from kqlcheck.kql import analyse
+
+        for rule in RULES:
+            for table in rule.tables:
+                assert table in self.SCHEMAS, f"{rule.name} declares {table} with no schema"
+            assert not [
+                f for f in analyse(rule.query, self.SCHEMAS).findings if f.kind == "unknown-table"
+            ]
+
+    def test_schema_count_matches_the_readme(self):
+        readme = (ROOT / "README.md").read_text()
+        written = {5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
+        count = len(self.SCHEMAS)
+        assert f"{written.get(count, count)} tables" in readme or f"{count} tables" in readme, (
+            f"README must state the real table count, which is {count}"
+        )
+
+    def test_tables_not_read_by_any_rule_are_justified(self):
+        """A schema nobody reads is dead weight unless something points an analyst at it."""
+        from kqlcheck.kql import analyse
+
+        used = {
+            t for r in RULES for t in set(r.tables) | set(analyse(r.query, self.SCHEMAS).tables)
+        }
+        for path in (ROOT / "hunting").glob("*.kql"):
+            used |= set(analyse(path.read_text(), self.SCHEMAS).tables)
+
+        corpus = "\n".join(
+            p.read_text() for p in [*(ROOT / "rules").rglob("*.yml"), *(ROOT / "docs").glob("*.md")]
+        )
+        for table in set(self.SCHEMAS) - used:
+            assert table in corpus, (
+                f"{table} has a schema, is read by no rule, and is referenced nowhere"
+            )
