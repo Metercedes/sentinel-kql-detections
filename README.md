@@ -29,6 +29,8 @@ Sentinel would have accepted that rule and returned nothing, indefinitely, witho
 
 ## Running it
 
+Python 3.11 or newer. PyYAML is the only dependency.
+
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
@@ -68,10 +70,10 @@ tracks the column set through the pipeline. `extend` and `mv-expand` add columns
 `project` replace the set, `let`-bound pipelines are checked in their own scope. Any identifier
 that is not a column, a bound name, a function or a keyword is reported.
 
-Where it cannot be certain it stops rather than guessing. After a `join`, a `union`, an `evaluate`
-or a `bag_unpack`, columns arrive from somewhere the reader does not model, so those stages are
-skipped and everything downstream is left alone. A validator that produced confident false reports
-would be worse than none.
+Where it cannot be certain it stops. After a `join`, a `union`, an `evaluate` or a `bag_unpack`,
+columns arrive from somewhere the reader does not model, so those stages are skipped and everything
+downstream is left alone. A validator that produced confident false reports would be worse than
+none.
 
 **Rule metadata.** GUID-shaped `id`, a severity Sentinel accepts, tactics from the ATT&CK
 enterprise set, technique ids in `Txxxx` or `Txxxx.yyy` form, `queryPeriod` at least as long as
@@ -79,8 +81,8 @@ enterprise set, technique ids in `Txxxx` or `Txxxx.yyy` form, `queryPeriod` at l
 `entityType` Sentinel recognises, every table read by the query declared in
 `requiredDataConnectors`, and non-empty description, false-positive and investigation text.
 
-`tests/test_rules.py` has a case for each of those built by breaking a working rule, so the
-validator is tested against the mistakes rather than only against correct input.
+`tests/test_rules.py` has a case for each of those, built by breaking a working rule. Passing
+correct input proves much less than catching the mistakes.
 
 ## Table schemas
 
@@ -91,8 +93,7 @@ analyst to pivot into them and `docs/deploying.md` lists their connectors.
 
 It is a subset in the other direction too: only the columns the queries reference, plus the
 identity columns needed for entity mapping. Adding a rule that reads a new column means adding it
-to the schema, which is the intended friction. It forces a check against the documentation rather
-than a guess.
+to the schema, which is the intended friction. It forces a check against the documentation.
 
 ## Limitations
 
