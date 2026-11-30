@@ -5,10 +5,9 @@ Defender for Endpoint process telemetry, the Windows Security log and the Micros
 `kqlcheck` validates them: it resolves every column reference in every query against the table
 schemas, and checks the rule metadata that Sentinel itself does not check.
 
-The reason for the validator is specific. A Sentinel rule with a mistyped column name is accepted
-by the portal, runs on schedule, and returns nothing forever. Nothing alerts you. The same is true
-of an entity mapping pointing at a column the query never projects, and of a `queryPeriod` shorter
-than the `queryFrequency`, which leaves the events between runs unevaluated.
+The analyser checks references against the schemas in this repository and compares each
+rule’s lookback period with its scheduled interval. It cannot verify a tenant's connectors,
+ingested fields, query performance or alert volume.
 
 ```
 $ kqlcheck validate
@@ -25,7 +24,7 @@ FAIL rules/identity/entra_password_spray.yml
 9/10 rules valid
 ```
 
-Sentinel would have accepted that rule and returned nothing, indefinitely, without an error.
+The diagnostic identifies the misspelt column before deployment.
 
 ## Running it
 
